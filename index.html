@@ -207,6 +207,19 @@ const FIXES={
   out:{short:'อยู่นอกห้อง',opts:[['ลากกลับเข้าในห้อง หรือปรับขนาดห้อง','—','']]}
 };
 const fixOf=k=>{for(const p in FIXES)if(k.startsWith(p))return FIXES[p];return null};
+const CATS={win:'แสง',led:'แสง',lt:'แสง',scr:'แสง',pat:'สี',nz:'เสียง',pn:'เสียง',dl:'เสียง',frg:'เสียง'};
+const CAT_ORDER=['แสง','สี','เสียง','อื่นๆ'];
+const catOf=k=>{for(const p in CATS)if(k.startsWith(p))return CATS[p];return 'อื่นๆ'};
+const lvlLabel=l=>({'ระดับ 1':'ทำได้เลย ไม่ต้องซื้อของ','ระดับ 2':'ซื้อของเสริมเล็กน้อย','ระดับ 3':'ปรับใหญ่','ระดับ 1–2':'ทำได้เลยหรือซื้อของเสริมเล็กน้อย','ระดับ 1-2':'ทำได้เลยหรือซื้อของเสริมเล็กน้อย'}[l]||'');
+function groupByCat(list){const groups={};list.forEach(i=>{const c=catOf(i.key);(groups[c]=groups[c]||[]).push(i)});return CAT_ORDER.filter(c=>groups[c]&&groups[c].length).map(c=>({cat:c,items:groups[c]}))}
+function overview(ev){
+  const bad=ev.issues.filter(i=>i.sev==='bad').length,warn=ev.issues.length-bad;
+  if(!ev.issues.length)return'ตอนนี้ห้องนอนของคุณจัดวางได้ดีมากแล้ว ไม่พบจุดที่ต้องปรับจากการจัดวางนี้';
+  if(bad)return`ตอนนี้ห้องนอนของคุณมี ${bad} จุดที่ควรแก้ก่อนเพราะอาจเดินชนหรือใช้งานไม่สะดวกจริง ๆ`+(warn?` และมีอีก ${warn} เรื่องที่ลองปรับเพิ่มได้`:'');
+  const ratio=ev.goods.length/(ev.goods.length+ev.issues.length);
+  if(ratio>=0.4)return`โดยรวมห้องนอนของคุณจัดวางได้ดีพอสมควร มีองค์ประกอบที่ถูกต้องอยู่หลายจุด เหลืออีก ${ev.issues.length} เรื่องเล็ก ๆ ที่ลองปรับเพิ่มได้`;
+  return`ตอนนี้ห้องนอนของคุณมี ${ev.issues.length} เรื่องที่ควรปรับ เพื่อให้นอนหลับและจดจ่อได้ดีขึ้น ลองเริ่มจากจุดที่ตัวเลขขึ้นต้นบนผังก่อน`;
+}
 
 const S={W:300,L:400,items:[],after:null,view:'before',sel:null,checked:false,nid:1};
 const $=s=>document.querySelector(s);
@@ -402,20 +415,24 @@ function renderToolbar(){const tb=$('#toolbar');const it=cur().find(i=>i.id===S.
   const iw=$('#iw'),ih=$('#ih');const apply=()=>{const v=k=>clamp(Math.round((+k.value||10)/5)*5,10,800);if(iw)it.w=v(iw);if(ih)it.h=v(ih);clampIn(it);render()};if(iw)iw.addEventListener('change',apply);if(ih)ih.addEventListener('change',apply)}
 function renderSteps(){const s=S.after?4:S.checked?3:cur().length?2:1;document.querySelectorAll('#steps li').forEach(li=>li.classList.toggle('on',+li.dataset.s===s));
   const seg=$('#viewseg');seg.hidden=!S.after;seg.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view))}
-function fixBlock(key,open){const f=fixOf(key);if(!f||f.opts[0][1]==='—')return'';return`<details ${open?'open':''}><summary>วิธีแก้โดยไม่ต้องย้ายเฟอร์นิเจอร์ (${f.opts.length})</summary><ul class="fix">${f.opts.map(o=>`<li>${o[0]}<span class="lvl">${o[1]}</span>${o[2]?`<span class="ref">${o[2]}</span>`:''}</li>`).join('')}</ul></details>`}
+function fixBlock(key,open){const f=fixOf(key);if(!f||f.opts[0][1]==='—')return'';return`<details ${open?'open':''}><summary>วิธีแก้โดยไม่ต้องย้ายเฟอร์นิเจอร์ (${f.opts.length})</summary><ul class="fix">${f.opts.map(o=>{const lv=lvlLabel(o[1]);return`<li>${o[0]}${lv?`<span class="lvl">${lv}</span>`:''}</li>`}).join('')}</ul></details>`}
 function renderPanel(ev){const p=$('#panel');let h='';
-  if(!S.checked&&!S.after){p.innerHTML=`<h2>ผลการตรวจ</h2><p class="empty">วางเตียง โต๊ะ ประตู หน้าต่าง และสิ่งเร้าในห้องให้ครบ ปรับขนาดให้ใกล้ของจริง แล้วกด "ตรวจห้องตามคู่มือ"</p><h3>ระบบตรวจอะไรบ้าง</h3><ul class="res">${['ทางเดินหน้าประตูและข้างเตียง (บทที่ 9)','นอนแล้วมองเห็นโต๊ะ ทีวี หรือกองผ้าไหม (บทที่ 2 และ 7)','จุดชาร์จมือถือใกล้เตียงไหม (บทที่ 2)','แสง ไฟ LED เสียงต่อเนื่องและเป็นพัก ๆ ความร้อน ลมแอร์ ตู้เย็น ใกล้หัวเตียง (บทที่ 3–5)','จุดอากาศอับ (บทที่ 6) จุดของกอง และผนังสีจัดในสายตา (บทที่ 7–8)','มีโคมไฟ ที่นั่งนอกเตียง และต้นไม้ไหม (บทที่ 2, 3, 8)'].map(t=>`<li style="background:#F2F0EA">${t}</li>`).join('')}</ul>`;return}
+  if(!S.checked&&!S.after){p.innerHTML=`<h2>ผลการตรวจ</h2><p class="empty">วางเตียง โต๊ะ ประตู หน้าต่าง และสิ่งเร้าในห้องให้ครบ ปรับขนาดให้ใกล้ของจริง แล้วกด "ตรวจห้องตามคู่มือ"</p><h3>ระบบตรวจอะไรบ้าง</h3><ul class="res">${['ทางเดินหน้าประตูและข้างเตียงกว้างพอไหม','นอนแล้วมองเห็นโต๊ะ ทีวี หรือกองผ้าไหม','จุดชาร์จมือถืออยู่ใกล้เตียงไหม','มีแสง ไฟ LED เสียงต่อเนื่องหรือเป็นพัก ๆ ความร้อน ลมแอร์ หรือตู้เย็น อยู่ใกล้หัวเตียงไหม','มีจุดอากาศอับ ของกอง หรือผนังสีจัด/ลายเยอะในสายตาไหม','มีโคมไฟ ที่นั่งนอกเตียง และต้นไม้บ้างไหม'].map(t=>`<li style="background:#F2F0EA">${t}</li>`).join('')}</ul>`;return}
   const list=pins(ev),isAfter=S.view==='after'&&S.after;
   h+=`<h2>${isAfter?'ผลตรวจแบบที่แนะนำ':'ผลตรวจห้องของฉัน'}</h2>`;
+  h+=`<p class="sum">${overview(ev)}</p>`;
   if(isAfter){const steps=planSteps(S.items,S.after);const evB=evaluate(S.items);const fixed=evB.issues.filter(i=>!ev.issues.some(j=>j.key===i.key));
-    h+=`<h3>ย้ายเฟอร์นิเจอร์ (ระดับ 1 · ไม่ใช้งบ)</h3>`+(steps.length?`<ol class="plan">${steps.map(s=>`<li>${s.s}</li>`).join('')}</ol>`:'<p class="empty">ไม่ต้องย้ายเฟอร์นิเจอร์</p>');
+    h+=`<h3>ย้ายเฟอร์นิเจอร์ (ไม่ใช้งบ)</h3>`+(steps.length?`<ol class="plan">${steps.map(s=>`<li>${s.s}</li>`).join('')}</ol>`:'<p class="empty">ไม่ต้องย้ายเฟอร์นิเจอร์</p>');
     if(fixed.length)h+=`<h3>สิ่งที่ดีขึ้นจากการย้าย</h3><ul class="res">${fixed.map(i=>`<li class="good"><span class="tag">แก้แล้ว</span>${i.text}</li>`).join('')}</ul>`;
     h+=`<h3>${list.length?'จุดที่ยังต้องแก้ (ตัวเลขตรงกับบนผัง)':'ไม่มีจุดที่ต้องแก้เพิ่ม'}</h3>`}
-  else h+=`<p class="sum">${list.length?`พบ ${list.length} เรื่องที่ควรปรับ ตัวเลขตรงกับบนผัง`:'ไม่พบเรื่องที่ต้องปรับจากการจัดวาง'}</p>`;
-  h+='<ul class="res">';
-  list.forEach(i=>h+=`<li class="${i.sev}"><span class="num">${i.n}</span><span class="tag">${i.sev==='bad'?'ต้องแก้':'ควรปรับ'}</span>${i.text}${i.ref?`<span class="ref">${i.ref}</span>`:''}${fixBlock(i.key,isAfter)}</li>`);
-  h+='</ul>';
-  if(ev.goods.length)h+=`<h3>สิ่งที่ดีอยู่แล้ว</h3><ul class="res">${ev.goods.map(g=>`<li class="good"><span class="tag">ดีแล้ว</span>${g.text}<span class="ref">${g.ref}</span></li>`).join('')}</ul>`;
+  if(list.length){
+    groupByCat(list).forEach(g=>{
+      h+=`<h3>${g.cat}</h3><ul class="res">`;
+      g.items.forEach(i=>h+=`<li class="${i.sev}"><span class="num">${i.n}</span><span class="tag">${i.sev==='bad'?'ต้องแก้':'ควรปรับ'}</span>${i.text}${fixBlock(i.key,isAfter)}</li>`);
+      h+='</ul>';
+    });
+  }
+  if(ev.goods.length)h+=`<h3>สิ่งที่ดีอยู่แล้ว</h3><ul class="res">${ev.goods.map(g=>`<li class="good"><span class="tag">ดีแล้ว</span>${g.text}</li>`).join('')}</ul>`;
   if(isAfter)h+=`<div class="row" style="margin-top:12px"><button id="use">ใช้แบบที่แนะนำเป็นห้องของฉัน</button></div><p class="hint" style="margin-top:8px">ในมุมมอง "หลัง" ลากหรือปรับขนาดต่อเองได้ ระบบตรวจใหม่ทันที</p>`;
   p.innerHTML=h;const u=$('#use');if(u)u.onclick=()=>{S.items=clone(S.after);S.after=null;S.view='before';render()}}
 
